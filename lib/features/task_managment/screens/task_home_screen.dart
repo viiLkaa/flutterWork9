@@ -1,192 +1,149 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:get_it/get_it.dart';
+
 import '../models/task.dart';
-import 'task_list_screen.dart';
-import 'task_create_screen.dart';
+import '../screens/task_list_screen.dart';
+import '../store/task_home/task_home_store.dart';
 
-
-class TaskHomeScreen extends StatefulWidget {
-  final List<Task>? initialTasks;
-  final int? initialIndex;
-
-  TaskHomeScreen({this.initialTasks, this.initialIndex});
-
-  @override
-  _TaskHomeScreenState createState() => _TaskHomeScreenState();
-}
-
-class _TaskHomeScreenState extends State<TaskHomeScreen> {
-  late List<Task> _tasks;
-  late int _selectedIndex;
-
-  final List<String> _titles = [
-    'Все задачи',
-    'Новые',
-    'В работе',
-    'Завершенные',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _tasks = widget.initialTasks ?? [];
-    _selectedIndex = widget.initialIndex ?? 0;
-  }
-
-  // Вертикальная навигация — переход на создание задачи (push)
-  void _navigateToCreateTask() async {
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => TaskCreateScreen(),
-      ),
-    );
-
-    if (result != null && result is Task) {
-      setState(() {
-        _tasks.add(result);
-      });
-    }
-  }
-
-  // Горизонтальная навигация — переключение фильтров
-  void _onFilterChanged(int index) {
-    if (_selectedIndex != index) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => TaskHomeScreen(
-            initialTasks: _tasks,
-            initialIndex: index,
-          ),
-        ),
-      );
-    }
-  }
-
-  // Фильтрация задач по статусу
-  List<Task> _filteredTasks() {
-    if (_selectedIndex == 0) {
-      return _tasks;
-    }
-
-    TaskStatus? status;
-    if (_selectedIndex == 1) status = TaskStatus.newTask;
-    if (_selectedIndex == 2) status = TaskStatus.inProgress;
-    if (_selectedIndex == 3) status = TaskStatus.completed;
-
-    return _tasks.where((task) => task.status == status).toList();
-  }
-
-  void _updateTaskStatus(Task task, TaskStatus status) {
-    setState(() {
-      task.status = status;
-    });
-  }
-
-  void _deleteTask(Task task) {
-    setState(() {
-      _tasks.remove(task);
-    });
-  }
+class TaskHomeScreen extends StatelessWidget {
+  const TaskHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final filteredTasks = _filteredTasks();
+    final homeStore = GetIt.I<TaskHomeStore>();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_titles[_selectedIndex]),
-      ),
-      // Drawer для горизонтальной навигации между фильтрами
-      drawer: Drawer(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            DrawerHeader(
-              decoration: BoxDecoration(
-                color: Colors.blueAccent,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Icon(Icons.task_alt, size: 48, color: Colors.white),
-                  SizedBox(height: 10),
-                  Text(
-                    'Task Tracker',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
+    return Observer(
+      builder: (_) {
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              _getTitle(homeStore.filter),
+              style: const TextStyle(fontSize: 20),
+            ),
+          ),
+
+          drawer: _buildDrawer(context, homeStore),
+
+          body: TaskListScreen(filter: homeStore.filter),
+
+          floatingActionButton: FloatingActionButton(
+            backgroundColor: Colors.blueAccent,
+            child: const Icon(Icons.add),
+            onPressed: () {
+              Navigator.pushNamed(context, '/createTask');
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  String _getTitle(TaskStatus? status) {
+    if (status == null) return "Все задачи";
+    switch (status) {
+      case TaskStatus.newTask:
+        return "Новые";
+      case TaskStatus.inProgress:
+        return "В работе";
+      case TaskStatus.completed:
+        return "Завершённые";
+      default:
+        return "Все задачи";
+    }
+  }
+
+  Widget _buildDrawer(BuildContext context, TaskHomeStore store) {
+    return Drawer(
+      backgroundColor: const Color(0xFF1E1E1E),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: const BoxDecoration(
+              color: Colors.blueAccent,
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.check_circle, size: 48, color: Colors.white),
+                SizedBox(height: 12),
+                Text(
+                  "Task Tracker",
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            ListTile(
-              leading: Icon(Icons.list),
-              title: Text('Все задачи'),
-              selected: _selectedIndex == 0,
-              onTap: () {
-                Navigator.pop(context);
-                _onFilterChanged(0);
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.new_label),
-              title: Text('Новые'),
-              selected: _selectedIndex == 1,
-              onTap: () {
-                Navigator.pop(context);
-                _onFilterChanged(1);
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.work),
-              title: Text('В работе'),
-              selected: _selectedIndex == 2,
-              onTap: () {
-                Navigator.pop(context);
-                _onFilterChanged(2);
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.check_circle),
-              title: Text('Завершенные'),
-              selected: _selectedIndex == 3,
-              onTap: () {
-                Navigator.pop(context);
-                _onFilterChanged(3);
-              },
-            ),
-          ],
+          ),
+          const SizedBox(height: 16),
+
+          _drawerItem(
+            title: "Все задачи",
+            icon: Icons.list,
+            selected: store.filter == null,
+            onTap: () {
+              store.setFilter(null);
+              Navigator.pop(context);
+            },
+          ),
+          _drawerItem(
+            title: "Новые",
+            icon: Icons.fiber_new,
+            selected: store.filter == TaskStatus.newTask,
+            onTap: () {
+              store.setFilter(TaskStatus.newTask);
+              Navigator.pop(context);
+            },
+          ),
+          _drawerItem(
+            title: "В работе",
+            icon: Icons.work,
+            selected: store.filter == TaskStatus.inProgress,
+            onTap: () {
+              store.setFilter(TaskStatus.inProgress);
+              Navigator.pop(context);
+            },
+          ),
+          _drawerItem(
+            title: "Завершённые",
+            icon: Icons.check_circle,
+            selected: store.filter == TaskStatus.completed,
+            onTap: () {
+              store.setFilter(TaskStatus.completed);
+              Navigator.pop(context);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _drawerItem({
+    required String title,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      leading: Icon(
+        icon,
+        color: selected ? Colors.blueAccent : Colors.white,
+      ),
+      title: Text(
+        title,
+        style: TextStyle(
+          color: selected ? Colors.blueAccent : Colors.white,
+          fontSize: 16,
         ),
       ),
-      body: filteredTasks.isEmpty
-          ? Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.inbox, size: 80, color: Colors.grey),
-            SizedBox(height: 16),
-            Text(
-              'Задачи не найдены',
-              style: TextStyle(fontSize: 18, color: Colors.grey),
-            ),
-          ],
-        ),
-      )
-          : TaskListScreen(
-        tasks: filteredTasks,
-        onStatusChange: _updateTaskStatus,
-        onDelete: _deleteTask,
-      ),
-      // Вертикальная навигация — кнопка для создания задачи
-      floatingActionButton: FloatingActionButton(
-        onPressed: _navigateToCreateTask,
-        child: Icon(Icons.add),
-        tooltip: 'Создать задачу',
-      ),
+      selected: selected,
+      onTap: onTap,
     );
   }
 }
